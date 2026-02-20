@@ -321,6 +321,41 @@ function Dashboard({ courses, teachers }) {
         </div>
       </div>
 
+      {/* Docentes libres para programar */}
+      <Card>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16 }}>
+          <h4 style={{ margin:0, fontSize:14, fontWeight:800 }}>👨‍🏫 Docentes Disponibles para Programar</h4>
+          <Badge label={`${freeT.length} libres`} color="#059669" bg="#f0fdf4" dot="#34d399" />
+        </div>
+        {freeT.length === 0
+          ? <p style={{ fontSize:12, color:"#94a3b8", margin:0 }}>Todos los docentes tienen clases activas en este momento.</p>
+          : <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(220px,1fr))", gap:10 }}>
+              {freeT.map(t => {
+                const avBlocks = t.available?.length || 0;
+                const unBlocks = t.unavailable?.filter(u => u.permanent || (u.to && parseDate(u.to) >= TODAY)).length || 0;
+                const upcoming_t = courses.filter(c => c.teacherId===t.id && parseDate(c.startDate) > TODAY);
+                return (
+                  <div key={t.id} style={{ padding:"12px 14px", background:"#f0fdf4", border:"1.5px solid #86efac", borderRadius:12, display:"flex", gap:12, alignItems:"flex-start" }}>
+                    <div style={{ width:38, height:38, borderRadius:10, background:"#059669", display:"flex", alignItems:"center", justifyContent:"center", color:"#fff", fontWeight:900, fontSize:16, flexShrink:0 }}>
+                      {t.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <div style={{ fontWeight:800, fontSize:13, color:"#0f172a", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{t.name}</div>
+                      {t.specialty && <div style={{ fontSize:10, color:"#64748b", marginTop:1 }}>{t.specialty}</div>}
+                      <div style={{ display:"flex", gap:5, marginTop:6, flexWrap:"wrap" }}>
+                        {avBlocks > 0 && <Badge label={`🟢 ${avBlocks} disp.`} color="#059669" bg="#dcfce7" />}
+                        {unBlocks > 0 && <Badge label={`🔒 ${unBlocks} bloq.`} color="#dc2626" bg="#fef2f2" />}
+                        {upcoming_t.length > 0 && <Badge label={`📋 ${upcoming_t.length} próx.`} color="#7c3aed" bg="#f5f3ff" />}
+                        {avBlocks === 0 && unBlocks === 0 && upcoming_t.length === 0 && <Badge label="Sin restricciones" color="#64748b" bg="#f8fafc" />}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+        }
+      </Card>
+
       {/* Proximas programaciones */}
       {upcoming.length > 0 && (
         <Card>
@@ -869,68 +904,152 @@ function Teachers({ teachers, setTeachers, courses }) {
   const [search, setSearch]   = useState("");
   const [editing, setEditing] = useState(null);
   const [showNew, setShowNew] = useState(false);
+  const [viewTab, setViewTab] = useState("all"); // all | free | busy
 
   const getActiveCount = id => courses.filter(c=>{const s=parseDate(c.startDate),e=parseDate(c.endDate);return c.teacherId===id&&TODAY>=s&&TODAY<=e;}).length;
+  const getActiveCourses = id => courses.filter(c=>{const s=parseDate(c.startDate),e=parseDate(c.endDate);return c.teacherId===id&&TODAY>=s&&TODAY<=e;});
 
-  const filtered = teachers.filter(t => t.name.toLowerCase().includes(search.toLowerCase()) || t.specialty?.toLowerCase().includes(search.toLowerCase()));
-
-  const handleSave = t => {
-    setTeachers(prev => prev.find(x=>x.id===t.id) ? prev.map(x=>x.id===t.id?t:x) : [t,...prev]);
-  };
+  const handleSave = t => setTeachers(prev => prev.find(x=>x.id===t.id) ? prev.map(x=>x.id===t.id?t:x) : [t,...prev]);
   const handleDelete = id => {
     if (getActiveCount(id)>0) { alert("Este docente tiene clases activas. Finalícelas primero."); return; }
     setTeachers(prev=>prev.filter(x=>x.id!==id));
   };
 
+  const byStatus = { free: teachers.filter(t=>getActiveCount(t.id)===0), busy: teachers.filter(t=>getActiveCount(t.id)>0) };
+
+  const base = teachers.filter(t => t.name.toLowerCase().includes(search.toLowerCase()) || t.specialty?.toLowerCase().includes(search.toLowerCase()));
+  const filtered = viewTab==="free" ? base.filter(t=>getActiveCount(t.id)===0) : viewTab==="busy" ? base.filter(t=>getActiveCount(t.id)>0) : base;
+
+  const tabBtn = (id, label, count, color) => (
+    <button onClick={()=>setViewTab(id)} style={{
+      padding:"8px 16px", border:"none", cursor:"pointer", fontWeight:700, fontSize:12,
+      background: viewTab===id ? "#1e3a5f" : "#f8fafc",
+      color: viewTab===id ? "#fff" : "#64748b",
+      borderRadius:9, transition:"all 0.2s", fontFamily:"inherit",
+      display:"flex", alignItems:"center", gap:7,
+    }}>
+      {label}
+      <span style={{ padding:"1px 7px", borderRadius:99, fontSize:10, fontWeight:900,
+        background: viewTab===id ? "rgba(255,255,255,0.2)" : color==="green"?"#f0fdf4":"#fef2f2",
+        color: viewTab===id ? "#fff" : color==="green"?"#059669":"#dc2626",
+      }}>{count}</span>
+    </button>
+  );
+
   return (
     <div style={{ display:"grid", gap:20 }}>
-      <SectionHeader title="Gestión de Docentes" sub={`${teachers.length} docentes registrados`}>
-        <Inp value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar docente..." style={{ width:220 }} />
+      <SectionHeader title="Gestión de Docentes" sub={`${teachers.length} registrados · ${byStatus.free.length} libres · ${byStatus.busy.length} con clases`}>
+        <Inp value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar docente..." style={{ width:200 }} />
         <Btn variant="accent" onClick={()=>setShowNew(true)}>+ Nuevo Docente</Btn>
       </SectionHeader>
 
+      {/* Resumen disponibilidad */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:14 }}>
+        <Card style={{ borderLeft:"4px solid #10b981", padding:"16px 20px", background:"linear-gradient(135deg,#f0fdf4,#fff)" }}>
+          <div style={{ fontSize:9, fontWeight:800, color:"#94a3b8", letterSpacing:"1px", marginBottom:6 }}>DISPONIBLES AHORA</div>
+          <div style={{ fontSize:36, fontWeight:900, color:"#059669", lineHeight:1 }}>{byStatus.free.length}</div>
+          <div style={{ fontSize:10, color:"#94a3b8", marginTop:4 }}>listos para programar</div>
+          <div style={{ marginTop:10, display:"flex", flexWrap:"wrap", gap:4 }}>
+            {byStatus.free.slice(0,4).map(t=>(
+              <span key={t.id} style={{ fontSize:9, fontWeight:700, padding:"2px 7px", borderRadius:99, background:"#dcfce7", color:"#059669" }}>{t.name.split(" ")[0]}</span>
+            ))}
+            {byStatus.free.length>4 && <span style={{ fontSize:9, color:"#94a3b8" }}>+{byStatus.free.length-4} más</span>}
+          </div>
+        </Card>
+        <Card style={{ borderLeft:"4px solid #3b82f6", padding:"16px 20px" }}>
+          <div style={{ fontSize:9, fontWeight:800, color:"#94a3b8", letterSpacing:"1px", marginBottom:6 }}>CON CLASES ACTIVAS</div>
+          <div style={{ fontSize:36, fontWeight:900, color:"#1d4ed8", lineHeight:1 }}>{byStatus.busy.length}</div>
+          <div style={{ fontSize:10, color:"#94a3b8", marginTop:4 }}>en programación actual</div>
+          <div style={{ marginTop:10, display:"flex", flexWrap:"wrap", gap:4 }}>
+            {byStatus.busy.slice(0,4).map(t=>(
+              <span key={t.id} style={{ fontSize:9, fontWeight:700, padding:"2px 7px", borderRadius:99, background:"#eff6ff", color:"#1d4ed8" }}>{t.name.split(" ")[0]} ({getActiveCount(t.id)})</span>
+            ))}
+            {byStatus.busy.length>4 && <span style={{ fontSize:9, color:"#94a3b8" }}>+{byStatus.busy.length-4} más</span>}
+          </div>
+        </Card>
+        <Card style={{ borderLeft:"4px solid #f59e0b", padding:"16px 20px" }}>
+          <div style={{ fontSize:9, fontWeight:800, color:"#94a3b8", letterSpacing:"1px", marginBottom:6 }}>CARGA PROMEDIO</div>
+          <div style={{ fontSize:36, fontWeight:900, color:"#d97706", lineHeight:1 }}>
+            {byStatus.busy.length ? (courses.filter(c=>{const s=parseDate(c.startDate),e=parseDate(c.endDate);return TODAY>=s&&TODAY<=e;}).length / Math.max(byStatus.busy.length,1)).toFixed(1) : "0"}
+          </div>
+          <div style={{ fontSize:10, color:"#94a3b8", marginTop:4 }}>clases por docente activo</div>
+        </Card>
+      </div>
+
+      {/* Tabs filtro */}
+      <div style={{ display:"flex", gap:8 }}>
+        {tabBtn("all",  "👥 Todos",          teachers.length,  "blue")}
+        {tabBtn("free", "🟢 Libres / Disponibles", byStatus.free.length, "green")}
+        {tabBtn("busy", "📋 Con clases activas",  byStatus.busy.length, "red")}
+      </div>
+
+      {/* Cards docentes */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(300px,1fr))", gap:16 }}>
-        {filtered.map(t => {
-          const active = getActiveCount(t.id);
-          const avBlocks = t.available?.length||0;
-          const unBlocks = t.unavailable?.length||0;
-          return (
-            <Card key={t.id} style={{ cursor:"pointer", transition:"all 0.15s", ":hover":{transform:"translateY(-2px)"} }}
-              onClick={()=>setEditing(t)}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:14 }}>
-                <div style={{ display:"flex", gap:12, alignItems:"center" }}>
-                  <div style={{ width:46, height:46, borderRadius:14, background:"#1e3a5f", display:"flex", alignItems:"center", justifyContent:"center", color:"#fff", fontWeight:900, fontSize:18, flexShrink:0 }}>
-                    {t.name.charAt(0).toUpperCase()}
+        {filtered.length===0
+          ? <div style={{ gridColumn:"1/-1", textAlign:"center", padding:48, color:"#94a3b8", fontSize:13 }}>
+              {viewTab==="free" ? "✅ Todos los docentes tienen clases activas." : "Sin resultados."}
+            </div>
+          : filtered.map(t => {
+            const active = getActiveCount(t.id);
+            const activeCourses = getActiveCourses(t.id);
+            const avBlocks = t.available?.length||0;
+            const unBlocks = t.unavailable?.filter(u=>u.permanent||(u.to&&parseDate(u.to)>=TODAY)).length||0;
+            const isFree = active === 0;
+            return (
+              <Card key={t.id} style={{ cursor:"pointer", transition:"all 0.15s", borderTop:`3px solid ${isFree?"#10b981":"#3b82f6"}` }} onClick={()=>setEditing(t)}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:12 }}>
+                  <div style={{ display:"flex", gap:12, alignItems:"center" }}>
+                    <div style={{ width:44, height:44, borderRadius:12, background:isFree?"#059669":"#1e3a5f", display:"flex", alignItems:"center", justifyContent:"center", color:"#fff", fontWeight:900, fontSize:17, flexShrink:0 }}>
+                      {t.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <div style={{ fontWeight:800, fontSize:14, color:"#0f172a" }}>{t.name}</div>
+                      {t.specialty && <div style={{ fontSize:10, color:"#64748b", marginTop:1 }}>{t.specialty}</div>}
+                    </div>
                   </div>
-                  <div>
-                    <div style={{ fontWeight:800, fontSize:15, color:"#0f172a" }}>{t.name}</div>
-                    {t.specialty && <div style={{ fontSize:11, color:"#64748b", marginTop:1 }}>{t.specialty}</div>}
+                  <Badge
+                    label={isFree?"🟢 Libre":`📋 ${active} clase${active>1?"s":""}`}
+                    color={isFree?"#059669":"#1d4ed8"}
+                    bg={isFree?"#f0fdf4":"#eff6ff"}
+                    dot={isFree?"#34d399":"#3b82f6"}
+                  />
+                </div>
+
+                {/* Clases activas del docente */}
+                {activeCourses.length > 0 && (
+                  <div style={{ marginBottom:10 }}>
+                    {activeCourses.map(c => {
+                      const p = PROGRAMS[c.programId];
+                      return (
+                        <div key={c.id} style={{ fontSize:10, padding:"4px 8px", background:p?.bg, border:`1px solid ${p?.border}`, borderRadius:6, marginBottom:4, display:"flex", justifyContent:"space-between" }}>
+                          <span style={{ fontWeight:700, color:p?.color }}>{p?.flag} {c.ciclo} — {p?.modalities[c.modalityId]?.label}</span>
+                          <span style={{ color:"#64748b" }}>{c.time}–{c.timeEnd}</span>
+                        </div>
+                      );
+                    })}
                   </div>
+                )}
+
+                {(t.email||t.phone) && (
+                  <div style={{ display:"flex", gap:10, marginBottom:8, flexWrap:"wrap" }}>
+                    {t.email && <span style={{ fontSize:10, color:"#64748b" }}>✉️ {t.email}</span>}
+                    {t.phone && <span style={{ fontSize:10, color:"#64748b" }}>📞 {t.phone}</span>}
+                  </div>
+                )}
+
+                <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:10 }}>
+                  {avBlocks>0 && <Badge label={`🟢 ${avBlocks} disponible${avBlocks>1?"s":""}`} color="#059669" bg="#f0fdf4" />}
+                  {unBlocks>0 && <Badge label={`🔒 ${unBlocks} bloqueado${unBlocks>1?"s":""}`} color="#dc2626" bg="#fef2f2" />}
                 </div>
-                <Badge
-                  label={active>0?`${active} activa${active>1?"s":""}`:"Libre"}
-                  color={active>0?"#1d4ed8":"#059669"}
-                  bg={active>0?"#eff6ff":"#f0fdf4"}
-                  dot={active>0?"#3b82f6":"#34d399"}
-                />
-              </div>
-              {(t.email||t.phone) && (
-                <div style={{ display:"flex", gap:12, marginBottom:12, flexWrap:"wrap" }}>
-                  {t.email && <span style={{ fontSize:10, color:"#64748b" }}>✉️ {t.email}</span>}
-                  {t.phone && <span style={{ fontSize:10, color:"#64748b" }}>📞 {t.phone}</span>}
+
+                <div style={{ display:"flex", gap:8 }}>
+                  <Btn sm variant="ghost" onClick={e=>{e.stopPropagation();setEditing(t);}}>✏️ Editar</Btn>
+                  <Btn sm variant="danger" onClick={e=>{e.stopPropagation();if(active>0){alert("Tiene clases activas.");return;}if(window.confirm("¿Eliminar?"))handleDelete(t.id);}}>🗑 Eliminar</Btn>
                 </div>
-              )}
-              <div style={{ display:"flex", gap:8 }}>
-                {avBlocks>0 && <Badge label={`🟢 ${avBlocks} disponible${avBlocks>1?"s":""}`} color="#059669" bg="#f0fdf4" />}
-                {unBlocks>0 && <Badge label={`🔴 ${unBlocks} bloqueado${unBlocks>1?"s":""}`} color="#dc2626" bg="#fef2f2" />}
-              </div>
-              <div style={{ marginTop:12, display:"flex", gap:8 }}>
-                <Btn sm variant="ghost" onClick={e=>{e.stopPropagation();setEditing(t);}}>✏️ Editar</Btn>
-                <Btn sm variant="danger" onClick={e=>{e.stopPropagation();if(active>0){alert("Tiene clases activas.");return;}if(window.confirm("¿Eliminar?"))handleDelete(t.id);}}>🗑 Eliminar</Btn>
-              </div>
-            </Card>
-          );
-        })}
+              </Card>
+            );
+          })
+        }
       </div>
 
       {(showNew||editing) && (
@@ -952,6 +1071,7 @@ function Teachers({ teachers, setTeachers, courses }) {
 function Analytics({ courses, teachers }) {
   const [filterProg, setFilterProg] = useState("all");
   const [filterYear, setFilterYear] = useState("all");
+  const [chartView,  setChartView]  = useState("month"); // month | modality | curso
 
   const allYears = [...new Set(courses.map(c=>c.startDate?.slice(0,4)))].filter(Boolean).sort().reverse();
 
@@ -960,35 +1080,58 @@ function Analytics({ courses, teachers }) {
     (filterYear==="all"||c.startDate?.startsWith(filterYear))
   );
 
-  // Por horario de inicio
-  const byTime = countBy(filtered, c=>c.time);
-  const sortedTime = Object.entries(byTime).sort((a,b)=>b[1]-a[1]);
-  const maxTime = sortedTime[0]?.[1]||1;
+  const MONTHS_NAMES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+  const MONTHS_SHORT = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
 
-  // Por modalidad
-  const byMod = countBy(filtered, c=>{
-    const p=PROGRAMS[c.programId]; const m=p?.modalities[c.modalityId]; return m?`${p.label} — ${m.label}`:"Otro";
-  });
-  const sortedMod = Object.entries(byMod).sort((a,b)=>b[1]-a[1]);
-  const maxMod = sortedMod[0]?.[1]||1;
+  // Por horario de inicio
+  const byTime    = countBy(filtered, c=>c.time);
+  const sortedTime = Object.entries(byTime).sort((a,b)=>b[1]-a[1]);
+  const maxTime   = sortedTime[0]?.[1]||1;
 
   // Por turno
-  const byTurn = countBy(filtered, c=>getTurn(c.time));
+  const byTurn    = countBy(filtered, c=>getTurn(c.time));
   const sortedTurn = TURNS.map(t=>([t.label, byTurn[t.id]||0, t.icon]));
-  const maxTurn = Math.max(...sortedTurn.map(x=>x[1]),1);
-
-  // Por día de inicio de semana
-  const byDay = countBy(filtered, c => {
-    const d = parseDate(c.startDate).getDay();
-    return DAYS_FULL[d===0?6:d-1];
-  });
-  const sortedDay = DAYS_FULL.map(d=>[d,byDay[d]||0]);
+  const maxTurn   = Math.max(...sortedTurn.map(x=>x[1]),1);
 
   // Proyección próximo mes
-  const nextMonth = filtered.filter(c => {
-    const d = daysLeft(c.endDate);
-    return d >= 0 && d <= 30;
-  });
+  const nextMonth = filtered.filter(c => { const d=daysLeft(c.endDate); return d>=0&&d<=30; });
+
+  // ── Por mes con desglose por programa y modalidad ──
+  const byMonth = useMemo(() => {
+    const result = {};
+    filtered.forEach(c => {
+      if (!c.startDate) return;
+      const d   = parseDate(c.startDate);
+      const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2,"0")}`;
+      const lbl = `${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
+      if (!result[key]) result[key] = { key, label:lbl, month:d.getMonth(), year:d.getFullYear(), total:0, byProg:{}, byMod:{}, byCurso:{} };
+      result[key].total++;
+      const pid = c.programId;
+      const mid = `${PROGRAMS[pid]?.label||pid} — ${PROGRAMS[pid]?.modalities[c.modalityId]?.label||c.modalityId}`;
+      const cid = `Curso ${c.curso||"?"}`;
+      result[key].byProg[pid] = (result[key].byProg[pid]||0)+1;
+      result[key].byMod[mid]  = (result[key].byMod[mid]||0)+1;
+      result[key].byCurso[cid]= (result[key].byCurso[cid]||0)+1;
+    });
+    return Object.entries(result).sort((a,b)=>a[0].localeCompare(b[0])).map(([,v])=>v);
+  }, [filtered]);
+
+  const maxMonthTotal = Math.max(...byMonth.map(m=>m.total), 1);
+
+  // Top programa global
+  const globalByProg = countBy(filtered, c=>c.programId);
+  const topProg = Object.entries(globalByProg).sort((a,b)=>b[1]-a[1])[0];
+
+  // Top modalidad global
+  const globalByMod = countBy(filtered, c=>`${PROGRAMS[c.programId]?.label} — ${PROGRAMS[c.programId]?.modalities[c.modalityId]?.label}`);
+  const sortedGlobalMod = Object.entries(globalByMod).sort((a,b)=>b[1]-a[1]);
+
+  // Top curso global
+  const globalByCurso = countBy(filtered, c=>`Curso ${c.curso||"?"}`);
+  const sortedGlobalCurso = Object.entries(globalByCurso).sort((a,b)=>b[1]-a[1]);
+  const maxCurso = sortedGlobalCurso[0]?.[1]||1;
+
+  const CURSO_COLORS = ["#3b82f6","#8b5cf6","#f59e0b","#10b981","#ef4444","#6366f1"];
 
   const BarChart = ({ data, color="#3b82f6", max=1, labelKey=0, valKey=1, iconKey }) => (
     <div style={{ display:"grid", gap:8 }}>
@@ -996,7 +1139,7 @@ function Analytics({ courses, teachers }) {
         <div key={i}>
           <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, fontWeight:700, marginBottom:3 }}>
             <span>{iconKey!==undefined?`${row[iconKey]} `:""}{row[labelKey]}</span>
-            <span style={{ color }}>{row[valKey]} programación{row[valKey]!==1?"es":""}</span>
+            <span style={{ color }}>{row[valKey]}</span>
           </div>
           <div style={{ height:8, background:"#f1f5f9", borderRadius:99 }}>
             <div style={{ height:"100%", width:`${(row[valKey]/max)*100}%`, background:color, borderRadius:99, transition:"width 0.5s" }} />
@@ -1006,9 +1149,13 @@ function Analytics({ courses, teachers }) {
     </div>
   );
 
+  // Mes con mayor acogida
+  const peakMonth = byMonth.reduce((best,m) => m.total > (best?.total||0) ? m : best, null);
+  const peakProgByMonth = byMonth.map(m => ({ ...m, top: Object.entries(m.byProg).sort((a,b)=>b[1]-a[1])[0] }));
+
   return (
     <div style={{ display:"grid", gap:24 }}>
-      <SectionHeader title="Análisis de Tendencias" sub="Demanda por horario, modalidad y turno para planificación de apertura">
+      <SectionHeader title="Análisis de Tendencias" sub="Demanda por programa, curso, horario y turno para planificación">
         <Sel value={filterProg} onChange={e=>setFilterProg(e.target.value)} style={{ width:160 }}>
           <option value="all">Todos los programas</option>
           {Object.entries(PROGRAMS).map(([k,p])=><option key={k} value={k}>{p.flag} {p.label}</option>)}
@@ -1019,81 +1166,279 @@ function Analytics({ courses, teachers }) {
         </Sel>
       </SectionHeader>
 
-      {/* KPIs de análisis */}
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(160px,1fr))", gap:16 }}>
-        <StatCard label="TOTAL ANALIZADAS" value={filtered.length}  color="#6366f1" icon="📊" />
-        <StatCard label="HORARIO PICO"     value={sortedTime[0]?.[0]||"—"} color="#f59e0b" icon="⏰" sub={`${sortedTime[0]?.[1]||0} prog.`} />
-        <StatCard label="TURNO DOMINANTE"  value={sortedTurn.sort((a,b)=>b[1]-a[1])[0]?.[2]||"—"} color="#10b981" icon="🌓" sub={sortedTurn.sort((a,b)=>b[1]-a[1])[0]?.[0]||"—"} />
-        <StatCard label="POR CERRAR (30d)" value={nextMonth.length} color="#ef4444" icon="📅" sub="requieren reposición" />
+      {/* KPIs */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(160px,1fr))", gap:14 }}>
+        <StatCard label="TOTAL ANALIZADAS"  value={filtered.length}  color="#6366f1" icon="📊" />
+        <StatCard label="MES PICO"          value={peakMonth?.label||"—"} color="#f59e0b" icon="📅" sub={`${peakMonth?.total||0} programaciones`} />
+        <StatCard label="PROGRAMA TOP"      value={PROGRAMS[topProg?.[0]]?.flag||"—"} color="#10b981" icon="🏆" sub={`${PROGRAMS[topProg?.[0]]?.label||"—"} (${topProg?.[1]||0})`} />
+        <StatCard label="POR CERRAR (30d)"  value={nextMonth.length} color="#ef4444" icon="⚠️" sub="requieren reposición" />
       </div>
 
+      {/* ══ GRÁFICO ACOGIDA MENSUAL ══ */}
+      <Card>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20, flexWrap:"wrap", gap:10 }}>
+          <h4 style={{ margin:0, fontWeight:800, fontSize:15 }}>📅 Acogida Mensual por Programa</h4>
+          <div style={{ display:"flex", gap:6 }}>
+            {[["month","Por mes"],["modality","Por modalidad"],["curso","Por curso"]].map(([id,lbl])=>(
+              <button key={id} onClick={()=>setChartView(id)} style={{
+                padding:"5px 12px", borderRadius:7, border:"none", cursor:"pointer",
+                background:chartView===id?"#1e3a5f":"#f1f5f9",
+                color:chartView===id?"#fff":"#64748b",
+                fontWeight:700, fontSize:11, fontFamily:"inherit",
+              }}>{lbl}</button>
+            ))}
+          </div>
+        </div>
+
+        {byMonth.length === 0
+          ? <p style={{ color:"#94a3b8", fontSize:12, textAlign:"center", padding:"32px 0" }}>Sin datos. Registra programaciones para ver tendencias.</p>
+          : <>
+            {/* ── Vista por MES ── */}
+            {chartView==="month" && (
+              <>
+                {/* Barras apiladas */}
+                <div style={{ display:"flex", gap:8, alignItems:"flex-end", overflowX:"auto", paddingBottom:12, minHeight:160 }}>
+                  {byMonth.map((m,i) => {
+                    const isMax = m.total === maxMonthTotal;
+                    return (
+                      <div key={i} style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4, flex:"0 0 auto", minWidth:58 }}>
+                        <div style={{ fontSize:10, fontWeight:900, color:isMax?"#f59e0b":"#64748b" }}>{m.total}</div>
+                        <div style={{ display:"flex", flexDirection:"column-reverse", width:44, gap:1, position:"relative" }}>
+                          {isMax && <div style={{ position:"absolute", top:-16, left:"50%", transform:"translateX(-50%)", fontSize:12 }}>⭐</div>}
+                          {Object.entries(PROGRAMS).map(([pid, prog]) => {
+                            const cnt = m.byProg[pid]||0;
+                            if (!cnt) return null;
+                            const h = Math.max((cnt/maxMonthTotal)*120, 8);
+                            return (
+                              <div key={pid} title={`${prog.label}: ${cnt}`} style={{
+                                width:"100%", height:h, background:prog.color, borderRadius:4,
+                                display:"flex", alignItems:"center", justifyContent:"center",
+                                transition:"height 0.4s",
+                              }}>
+                                {h>14 && <span style={{ fontSize:8, color:"#fff", fontWeight:900 }}>{cnt}</span>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div style={{ fontSize:8, fontWeight:700, color:"#94a3b8", textAlign:"center", lineHeight:1.3 }}>
+                          {m.label.split(" ").map((w,wi)=><div key={wi}>{w}</div>)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {/* Leyenda */}
+                <div style={{ display:"flex", gap:14, flexWrap:"wrap", paddingTop:12, borderTop:"1px solid #f1f5f9" }}>
+                  {Object.entries(PROGRAMS).map(([pid,prog])=>(
+                    <div key={pid} style={{ display:"flex", alignItems:"center", gap:5, fontSize:11 }}>
+                      <div style={{ width:10, height:10, borderRadius:2, background:prog.color }} />
+                      <span style={{ fontWeight:600, color:"#64748b" }}>{prog.flag} {prog.label}</span>
+                    </div>
+                  ))}
+                </div>
+                {/* Tabla detalle mensual */}
+                <div style={{ marginTop:16, overflowX:"auto" }}>
+                  <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
+                    <thead>
+                      <tr style={{ background:"#f8fafc" }}>
+                        <th style={{ padding:"8px 12px", textAlign:"left", fontSize:9, fontWeight:800, color:"#64748b", letterSpacing:"0.8px" }}>MES</th>
+                        <th style={{ padding:"8px 12px", textAlign:"center", fontSize:9, fontWeight:800, color:"#64748b" }}>TOTAL</th>
+                        {Object.entries(PROGRAMS).map(([pid,prog])=>(
+                          <th key={pid} style={{ padding:"8px 12px", textAlign:"center", fontSize:9, fontWeight:800, color:prog.color }}>{prog.flag} {prog.label}</th>
+                        ))}
+                        <th style={{ padding:"8px 12px", textAlign:"left", fontSize:9, fontWeight:800, color:"#64748b" }}>MAYOR ACOGIDA</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {peakProgByMonth.map((m,i)=>{
+                        const topP = PROGRAMS[m.top?.[0]];
+                        const isMax = m.total===maxMonthTotal;
+                        return (
+                          <tr key={i} style={{ borderBottom:"1px solid #f1f5f9", background:isMax?"#fffbeb":"transparent" }}>
+                            <td style={{ padding:"9px 12px", fontWeight:700 }}>{m.label}{isMax&&<span style={{marginLeft:6,fontSize:10}}>⭐</span>}</td>
+                            <td style={{ padding:"9px 12px", textAlign:"center", fontWeight:900, fontSize:15, color:isMax?"#f59e0b":"#0f172a" }}>{m.total}</td>
+                            {Object.keys(PROGRAMS).map(pid=>(
+                              <td key={pid} style={{ padding:"9px 12px", textAlign:"center", color:m.byProg[pid]?PROGRAMS[pid].color:"#e2e8f0", fontWeight:m.byProg[pid]?800:400 }}>
+                                {m.byProg[pid]||"—"}
+                              </td>
+                            ))}
+                            <td style={{ padding:"9px 12px" }}>
+                              {topP ? <span style={{ fontSize:10, fontWeight:800, padding:"2px 8px", borderRadius:99, background:topP.bg, color:topP.color, border:`1px solid ${topP.border}` }}>{topP.flag} {topP.label} ({m.top[1]})</span>
+                                     : <span style={{ color:"#e2e8f0" }}>—</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+
+            {/* ── Vista por MODALIDAD ── */}
+            {chartView==="modality" && (
+              <div style={{ display:"grid", gap:12 }}>
+                <BarChart data={sortedGlobalMod} color="#8b5cf6" max={sortedGlobalMod[0]?.[1]||1} />
+                {/* Por mes y modalidad */}
+                <div style={{ marginTop:8, overflowX:"auto" }}>
+                  <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
+                    <thead>
+                      <tr style={{ background:"#f8fafc" }}>
+                        <th style={{ padding:"8px 12px", textAlign:"left", fontSize:9, fontWeight:800, color:"#64748b" }}>MES</th>
+                        {sortedGlobalMod.slice(0,5).map(([mod])=>(
+                          <th key={mod} style={{ padding:"8px 12px", textAlign:"center", fontSize:9, fontWeight:800, color:"#7c3aed" }}>{mod}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {byMonth.map((m,i)=>(
+                        <tr key={i} style={{ borderBottom:"1px solid #f1f5f9" }}>
+                          <td style={{ padding:"9px 12px", fontWeight:700 }}>{m.label}</td>
+                          {sortedGlobalMod.slice(0,5).map(([mod])=>(
+                            <td key={mod} style={{ padding:"9px 12px", textAlign:"center", fontWeight:m.byMod[mod]?800:400, color:m.byMod[mod]?"#7c3aed":"#e2e8f0" }}>
+                              {m.byMod[mod]||"—"}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* ── Vista por CURSO ── */}
+            {chartView==="curso" && (
+              <div style={{ display:"grid", gap:16 }}>
+                {/* Barras por curso global */}
+                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16 }}>
+                  <div>
+                    <div style={{ fontSize:12, fontWeight:800, marginBottom:12, color:"#0f172a" }}>Global — Programaciones por Curso</div>
+                    <div style={{ display:"grid", gap:10 }}>
+                      {sortedGlobalCurso.map(([curso,cnt],i)=>(
+                        <div key={curso}>
+                          <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, fontWeight:800, marginBottom:4 }}>
+                            <span style={{ color:CURSO_COLORS[i%6] }}>{curso}</span>
+                            <span style={{ color:"#0f172a" }}>{cnt} prog.</span>
+                          </div>
+                          <div style={{ height:10, background:"#f1f5f9", borderRadius:99 }}>
+                            <div style={{ height:"100%", width:`${(cnt/maxCurso)*100}%`, background:CURSO_COLORS[i%6], borderRadius:99, transition:"width 0.5s" }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Torta visual */}
+                  <div>
+                    <div style={{ fontSize:12, fontWeight:800, marginBottom:12, color:"#0f172a" }}>Distribución % por Curso</div>
+                    <div style={{ display:"grid", gap:8 }}>
+                      {sortedGlobalCurso.map(([curso,cnt],i)=>{
+                        const pct = filtered.length ? Math.round((cnt/filtered.length)*100) : 0;
+                        return (
+                          <div key={curso} style={{ display:"flex", alignItems:"center", gap:10 }}>
+                            <div style={{ width:32, height:32, borderRadius:"50%", background:CURSO_COLORS[i%6], display:"flex", alignItems:"center", justifyContent:"center", color:"#fff", fontSize:10, fontWeight:900, flexShrink:0 }}>
+                              {pct}%
+                            </div>
+                            <div style={{ flex:1 }}>
+                              <div style={{ fontWeight:700, fontSize:11 }}>{curso}</div>
+                              <div style={{ fontSize:10, color:"#94a3b8" }}>{cnt} programaciones</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tabla mensual por curso */}
+                <div style={{ overflowX:"auto" }}>
+                  <div style={{ fontSize:12, fontWeight:800, marginBottom:10, color:"#0f172a" }}>Detalle por Mes y Curso</div>
+                  <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
+                    <thead>
+                      <tr style={{ background:"#f8fafc" }}>
+                        <th style={{ padding:"8px 12px", textAlign:"left", fontSize:9, fontWeight:800, color:"#64748b" }}>MES</th>
+                        <th style={{ padding:"8px 12px", textAlign:"center", fontSize:9, fontWeight:800, color:"#64748b" }}>TOTAL</th>
+                        {["1","2","3","4","5","6"].map((c,i)=>(
+                          <th key={c} style={{ padding:"8px 12px", textAlign:"center", fontSize:9, fontWeight:800, color:CURSO_COLORS[i] }}>C{c}</th>
+                        ))}
+                        <th style={{ padding:"8px 12px", textAlign:"left", fontSize:9, fontWeight:800, color:"#64748b" }}>CURSO TOP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {byMonth.map((m,i)=>{
+                        const topCurso = Object.entries(m.byCurso).sort((a,b)=>b[1]-a[1])[0];
+                        const topIdx = topCurso ? parseInt(topCurso[0].replace("Curso ",""))-1 : -1;
+                        return (
+                          <tr key={i} style={{ borderBottom:"1px solid #f1f5f9" }}>
+                            <td style={{ padding:"9px 12px", fontWeight:700 }}>{m.label}</td>
+                            <td style={{ padding:"9px 12px", textAlign:"center", fontWeight:900, color:"#0f172a" }}>{m.total}</td>
+                            {["1","2","3","4","5","6"].map((c,ci)=>{
+                              const cnt = m.byCurso[`Curso ${c}`]||0;
+                              return (
+                                <td key={c} style={{ padding:"9px 12px", textAlign:"center", fontWeight:cnt?800:400, color:cnt?CURSO_COLORS[ci]:"#e2e8f0" }}>
+                                  {cnt||"—"}
+                                </td>
+                              );
+                            })}
+                            <td style={{ padding:"9px 12px" }}>
+                              {topCurso
+                                ? <span style={{ fontSize:10, fontWeight:800, padding:"2px 8px", borderRadius:99, background:CURSO_COLORS[topIdx%6]+"20", color:CURSO_COLORS[topIdx%6] }}>
+                                    {topCurso[0]} ({topCurso[1]})
+                                  </span>
+                                : <span style={{ color:"#e2e8f0" }}>—</span>
+                              }
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </>
+        }
+      </Card>
+
+      {/* Fila inferior: horario + turno */}
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:20 }}>
-        {/* Por horario */}
         <Card>
-          <h4 style={{ margin:"0 0 16px", fontWeight:800, fontSize:14 }}>⏰ Frecuencia por Horario de Inicio</h4>
+          <h4 style={{ margin:"0 0 16px", fontWeight:800, fontSize:14 }}>⏰ Horarios más Frecuentes</h4>
           {sortedTime.length===0
             ? <p style={{ color:"#94a3b8", fontSize:11 }}>Sin datos.</p>
             : <BarChart data={sortedTime} color="#3b82f6" max={maxTime} />
           }
         </Card>
-
-        {/* Por modalidad */}
         <Card>
-          <h4 style={{ margin:"0 0 16px", fontWeight:800, fontSize:14 }}>🎓 Frecuencia por Programa & Modalidad</h4>
-          {sortedMod.length===0
-            ? <p style={{ color:"#94a3b8", fontSize:11 }}>Sin datos.</p>
-            : <BarChart data={sortedMod} color="#8b5cf6" max={maxMod} />
-          }
-        </Card>
-
-        {/* Por turno */}
-        <Card>
-          <h4 style={{ margin:"0 0 16px", fontWeight:800, fontSize:14 }}>🌗 Demanda por Turno</h4>
-          <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12 }}>
+          <h4 style={{ margin:"0 0 14px", fontWeight:800, fontSize:14 }}>🌗 Demanda por Turno</h4>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:10, marginBottom:14 }}>
             {sortedTurn.map(([label,cnt,icon])=>(
-              <div key={label} style={{ textAlign:"center", padding:16, background:"#f8fafc", borderRadius:12, border:"1.5px solid #e2e8f0" }}>
-                <div style={{ fontSize:28, marginBottom:4 }}>{icon}</div>
-                <div style={{ fontWeight:900, fontSize:24, color:"#0f172a" }}>{cnt}</div>
-                <div style={{ fontSize:11, color:"#64748b", fontWeight:700, marginTop:2 }}>{label}</div>
+              <div key={label} style={{ textAlign:"center", padding:14, background:"#f8fafc", borderRadius:12, border:"1.5px solid #e2e8f0" }}>
+                <div style={{ fontSize:24, marginBottom:4 }}>{icon}</div>
+                <div style={{ fontWeight:900, fontSize:22, color:"#0f172a" }}>{cnt}</div>
+                <div style={{ fontSize:10, color:"#64748b", fontWeight:700 }}>{label}</div>
               </div>
             ))}
           </div>
           <BarChart data={sortedTurn} color="#f59e0b" max={maxTurn} labelKey={0} valKey={1} iconKey={2} />
         </Card>
-
-        {/* Por día de inicio */}
-        <Card>
-          <h4 style={{ margin:"0 0 16px", fontWeight:800, fontSize:14 }}>📆 Inicio por Día de Semana</h4>
-          <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:6 }}>
-            {sortedDay.map(([d,cnt])=>{
-              const maxD = Math.max(...sortedDay.map(x=>x[1]),1);
-              return (
-                <div key={d} style={{ textAlign:"center" }}>
-                  <div style={{ height:60, display:"flex", alignItems:"flex-end", justifyContent:"center", marginBottom:4 }}>
-                    <div style={{ width:24, background:"#3b82f6", borderRadius:"4px 4px 0 0", height:`${(cnt/maxD)*100}%`, minHeight:cnt?4:0, transition:"height 0.5s" }} />
-                  </div>
-                  <div style={{ fontSize:9, fontWeight:800, color:"#94a3b8" }}>{DAYS_SHORT[DAYS_FULL.indexOf(d)]}</div>
-                  <div style={{ fontSize:10, fontWeight:900, color:"#0f172a" }}>{cnt}</div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
       </div>
 
       {/* Recomendaciones */}
       <Card style={{ background:"linear-gradient(135deg,#f0fdf4,#ecfdf5)", border:"1.5px solid #bbf7d0" }}>
-        <h4 style={{ margin:"0 0 16px", fontSize:14, fontWeight:800, color:"#065f46" }}>💡 Recomendaciones de Planificación para Próximos Ciclos</h4>
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:16 }}>
+        <h4 style={{ margin:"0 0 16px", fontSize:14, fontWeight:800, color:"#065f46" }}>💡 Recomendaciones para Próximos Ciclos</h4>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:14 }}>
           <div style={{ padding:"14px 16px", background:"#fff", borderRadius:10, border:"1px solid #bbf7d0" }}>
             <div style={{ fontSize:10, fontWeight:800, color:"#059669", letterSpacing:"0.8px", marginBottom:8 }}>🔼 APERTURAR</div>
             <div style={{ fontSize:11, color:"#0f172a" }}>Horario más demandado: <strong>{sortedTime[0]?.[0]||"—"}</strong></div>
-            <div style={{ fontSize:11, color:"#0f172a", marginTop:4 }}>Turno más concurrido: <strong>{sortedTurn.sort((a,b)=>b[1]-a[1])[0]?.[0]||"—"}</strong></div>
+            <div style={{ fontSize:11, color:"#0f172a", marginTop:4 }}>Programa top: <strong>{PROGRAMS[topProg?.[0]]?.label||"—"}</strong></div>
+            <div style={{ fontSize:11, color:"#0f172a", marginTop:4 }}>Curso top: <strong>{sortedGlobalCurso[0]?.[0]||"—"}</strong></div>
           </div>
           <div style={{ padding:"14px 16px", background:"#fff", borderRadius:10, border:"1px solid #fed7aa" }}>
             <div style={{ fontSize:10, fontWeight:800, color:"#d97706", letterSpacing:"0.8px", marginBottom:8 }}>🔁 REPOSICIÓN</div>
             <div style={{ fontSize:11, color:"#0f172a" }}>{nextMonth.length} programación{nextMonth.length!==1?"es":""} por cerrar en 30 días.</div>
             <div style={{ fontSize:11, color:"#64748b", marginTop:4 }}>Planificar apertura de nuevas secciones.</div>
+            {peakMonth && <div style={{ fontSize:11, color:"#0f172a", marginTop:4 }}>Mes de mayor demanda: <strong>{peakMonth.label}</strong></div>}
           </div>
           <div style={{ padding:"14px 16px", background:"#fff", borderRadius:10, border:"1px solid #e9d5ff" }}>
             <div style={{ fontSize:10, fontWeight:800, color:"#7c3aed", letterSpacing:"0.8px", marginBottom:8 }}>🔽 REVISAR</div>
@@ -1805,3 +2150,4 @@ export default function App() {
     </div>
   );
 }
+
