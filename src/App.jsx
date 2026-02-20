@@ -352,7 +352,7 @@ function Dashboard({ courses, teachers }) {
 // ═══════════════════════════════════════════════════════════════════
 // MODAL NUEVA / EDITAR PROGRAMACIÓN
 // ═══════════════════════════════════════════════════════════════════
-const EMPTY_COURSE = { programId:"ingles", modalityId:"regular", ciclo:"", teacherId:"", time:"08:00", timeEnd:"10:00", schedule:[1,2,3,4,5], startDate:fmtDate(TODAY), horasSemanales:2, note:"" };
+const EMPTY_COURSE = { programId:"ingles", modalityId:"regular", ciclo:"", curso:"1", teacherId:"", time:"08:00", timeEnd:"10:00", schedule:[1,2,3,4,5], startDate:fmtDate(TODAY), horasSemanales:2, note:"" };
 
 function CourseModal({ initial=EMPTY_COURSE, teachers, courses, onSave, onDelete, onClose }) {
   const [f, setF] = useState(initial);
@@ -428,6 +428,12 @@ function CourseModal({ initial=EMPTY_COURSE, teachers, courses, onSave, onDelete
       {/* CICLO */}
       <Field label="CICLO LECTIVO *" error={errors.ciclo} hint="4 dígitos numéricos que identifican la programación (ej. 2025)">
         <Inp value={f.ciclo} onChange={e=>set("ciclo",e.target.value)} placeholder="2025" maxLength={4} />
+      </Field>
+
+      <Field label="NIVEL / CURSO *" hint="Curso al que corresponde esta programación">
+        <Sel value={f.curso||"1"} onChange={e=>set("curso",e.target.value)}>
+          {["1","2","3","4","5","6"].map(c=><option key={c} value={c}>Curso {c}</option>)}
+        </Sel>
       </Field>
 
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
@@ -641,6 +647,7 @@ function Schedules({ courses, setCourses, teachers }) {
                       onClick={()=>setEditing(c)}>
                       <td style={{ padding:"12px 14px" }}>
                         <span style={{ fontWeight:900, fontSize:13, background:"#eff6ff", color:"#1d4ed8", padding:"2px 8px", borderRadius:6 }}>{c.ciclo}</span>
+                        {c.curso && <span style={{ marginLeft:5, fontSize:10, fontWeight:800, background:"#f5f3ff", color:"#7c3aed", padding:"2px 7px", borderRadius:6 }}>C{c.curso}</span>}
                       </td>
                       <td style={{ padding:"12px 14px" }}>
                         <span style={{ fontSize:15, marginRight:6 }}>{p?.flag}</span>
@@ -1342,7 +1349,7 @@ function WeeklyCalendar({ courses, teachers }) {
                         }}
                       >
                         <div style={{ fontSize:9, fontWeight:900, color:p?.color, lineHeight:1.2, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                          {c.ciclo} {p?.flag}
+                          {c.ciclo}{c.curso?` C${c.curso}`:""} {p?.flag}
                         </div>
                         {h > 30 && (
                           <div style={{ fontSize:8, color:"#64748b", lineHeight:1.3, marginTop:1, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
@@ -1372,7 +1379,7 @@ function WeeklyCalendar({ courses, teachers }) {
                             pointerEvents:"none",
                           }}>
                             <div style={{ fontWeight:900, fontSize:12, marginBottom:4 }}>{p?.flag} {p?.label} — {m?.label}</div>
-                            <div style={{ fontSize:10, color:"#94a3b8", marginBottom:2 }}>Ciclo: <span style={{color:"#fff",fontWeight:700}}>{c.ciclo}</span></div>
+                            <div style={{ fontSize:10, color:"#94a3b8", marginBottom:2 }}>Ciclo: <span style={{color:"#fff",fontWeight:700}}>{c.ciclo}</span>{c.curso && <span style={{color:"#a78bfa",marginLeft:6}}>Curso {c.curso}</span>}</div>
                             <div style={{ fontSize:10, color:"#94a3b8", marginBottom:2 }}>Docente: <span style={{color:"#fff"}}>{teacher?.name||"—"}</span></div>
                             <div style={{ fontSize:10, color:"#94a3b8", marginBottom:2 }}>Horario: <span style={{color:"#fff"}}>{c.time} – {c.timeEnd}</span></div>
                             <div style={{ fontSize:10, color:"#94a3b8", marginBottom:2 }}>Turno: <span style={{color:"#fff"}}>{TURNS.find(t=>t.id===getTurn(c.time))?.label}</span></div>
@@ -1798,5 +1805,3 @@ export default function App() {
     </div>
   );
 }
-
-
